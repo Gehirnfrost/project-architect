@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+
+# local notes of the maintainer
+/AGENTS.md
+/CLAUDE.md
+/docs/
