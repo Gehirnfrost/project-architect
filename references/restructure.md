@@ -51,3 +51,4 @@ Wait for approval. A plain "yes" accepts all recommendations.
 - The audit finds nothing that was not there before ([audit.md](audit.md)); compare with the
   original that no fact was lost.
 - Offer `install_hook`. Write into the status what is left to do and where the backup is.
+- `review.py <project> --done`; add `docs/audit-log.md` to "Where things belong".

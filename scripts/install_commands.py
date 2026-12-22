@@ -8,6 +8,10 @@ For every folder in commands/ a link is created next to the installed skill, for
 example ~/.claude/skills/pa-new. So the commands are updated together with the
 skill; run this script again after an update that brings new ones.
 
+It also makes sure that nothing is pushed from the installed copy by mistake: changes
+are made where the skill is developed. This is no protection against someone who
+wants to push; that is decided by the access rights on the server.
+
 Only works where the skill is installed: in a folder named "skills". Nothing that
 is not such a link is ever replaced.
 
@@ -50,6 +54,8 @@ def main():
         else:
             print(f"/{name} refused, there is something else: {link}", file=sys.stderr)
             refused += 1
+    if os.path.exists(os.path.join(SKILL, ".git")) and files.git(SKILL, "remote", "get-url", "origin"):
+        files.git(SKILL, "remote", "set-url", "--push", "origin", "no-push")
     return 1 if refused else 0
 
 

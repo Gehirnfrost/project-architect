@@ -18,6 +18,10 @@ An agent starts every session without memory. What it knows about a project is i
 - **Nothing stays in the chat.** Before finishing, what is left open goes into the status.
 - **Checks instead of rules.** A script finds files without a home, broken references, finished
   to-dos, leftovers and secrets. Git can refuse commits until errors are fixed.
+- **It keeps itself in order, if you want.** With Claude Code, a script without a model checks at the
+  start of a session whether something has changed and the last review is long enough ago. Only then
+  one small agent reads the changes and reports contradictions. If it finds nothing useful, it comes
+  less often.
 - **You decide.** Contradictions are never resolved silently; existing projects are only
   restructured after a backup and your approval.
 
@@ -48,6 +52,12 @@ python -I "$HOME/.claude/skills/project-architect/scripts/install_commands.py"
 `/pa-help` shows the commands, `/pa-update` updates the skill. Other agents:
 [references/agents.md](references/agents.md).
 
+Regular reviews are off until you switch them on (Claude Code; `--remove` switches them off):
+
+```
+python -I "$HOME/.claude/skills/project-architect/scripts/install_review.py"
+```
+
 ## Usage
 
 Ask in plain words or use a command:
@@ -65,6 +75,9 @@ A check without an agent: `python -I scripts/check_structure.py <project>`
 Projects also work where the skill is not installed; they are plain folders and Markdown.
 
 ## Development
+
+Findings from use are noted on each machine in `~/.project-architect/findings.md` and never sent
+anywhere. How they are taken over: [references/improve.md](references/improve.md).
 
 Tests: `python -I tests/test_scripts.py`. A change to a script begins with a test. A change to the
 schema needs an error that has really happened, and preferably removes something.

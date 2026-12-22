@@ -125,6 +125,8 @@ def main():
     scope = f"{checked} project(s)" + (" and the workspace entry" if workspace else "")
     accepted = f" {report.accepted} accepted." if report.accepted else ""
     print(f"Result: {errors} error(s), {report.count('WARN')} warning(s) in {scope}.{accepted}")
+    if errors:
+        print('Is a finding wrong? Note it as described in SKILL.md, "Findings about this skill".')
     return 1 if errors else 0
 
 

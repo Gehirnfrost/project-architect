@@ -28,33 +28,15 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from structure import checks, files, markdown  # noqa: E402
+from structure import checks, files  # noqa: E402
+from structure.log import FIELDS, Log  # noqa: E402
 
-LOG = "docs/audit-log.md"
-HEAD = """# Audit log
-
-Findings of audits, so that recurring errors are recognized. Read and changed only by audits.
-Rows with the source `check` are written by the skill's script `audit_log`; findings by reading
-are added by hand.
-
-| Finding | Source | First seen | Fixed | Returned |
-|---|---|---|---|---|
-"""
-FIELDS = ("finding", "source", "seen", "fixed", "returned")
 
 
 def identity(level, message):
     """The finding as it stands in the log."""
     parts = re.split(r"(`[^`]*`)", message.replace("|", "/"))
     return f"{level} " + "".join(p if p.startswith("`") else re.sub(r"\d+", "n", p) for p in parts)
-
-
-def read_log(path):
-    if not os.path.isfile(path):
-        return []
-    rows = [dict(zip(FIELDS, cells)) for cells in markdown.table_rows(files.read_text(path) or "")
-            if len(cells) == len(FIELDS)]
-    return [r for r in rows if r["finding"] != "Finding" and not set(r["finding"]) <= set("-: ")]
 
 
 def update(rows, findings, today):
@@ -90,13 +72,9 @@ def main():
     report = checks.Report()
     checks.check_project(root, os.path.basename(root), checks.Options(), report)
     findings = list(dict.fromkeys(identity(level, message) for _, level, message in report.items))
-    path = os.path.join(root, *LOG.split("/"))
-    rows = read_log(path)
-    states = update(rows, findings, datetime.date.today().isoformat())
-    if rows:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(HEAD + "".join("| " + " | ".join(r[f] for f in FIELDS) + " |\n" for r in rows))
+    log = Log(root)
+    states = update(log.rows, findings, datetime.date.today().isoformat())
+    log.write()
 
     order = ("RETURNED", "NEW", "OPEN", "FIXED")
     for state, finding in sorted(states, key=lambda s: order.index(s[0])):

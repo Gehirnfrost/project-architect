@@ -35,4 +35,5 @@ Files that look like secrets are named, never opened or printed.
 5. Findings by reading that could come back get a line in `docs/audit-log.md` (source `reading`).
    What the user wants to keep as it is goes into `docs/decisions.md`; for a finding of the script
    as `finding: <its text>` in backticks, with the reason and "user" in the column "By".
-6. Run `audit_log` again and update the status.
+6. Run `audit_log` again, then `review.py <project> --done`, and update the status.
+7. Was the skill itself wrong or in the way? [SKILL.md](../SKILL.md), "Findings about this skill".

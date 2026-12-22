@@ -21,7 +21,7 @@ something to put there. A small project needs no more.
 | `docs/decisions.md` | ideas that were rejected or deferred, with date, reason and who decided |
 | `docs/backlog.md` | wishes without a date; read and mentioned only when the user asks |
 | `docs/procedures/<name>.md` | tasks that recur |
-| `docs/audit-log.md` | findings of maintenance, written by script |
+| `docs/audit-log.md` | findings of maintenance and the time of the last review, written by script |
 | folders by purpose | scripts, data, results; stable material apart from what each run produces |
 
 ## One home per fact

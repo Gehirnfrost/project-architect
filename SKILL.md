@@ -15,7 +15,9 @@ files and run commands.
 | Tidy up a project that already follows the schema | Maintenance |
 | Bring an existing folder under the schema | Restructure |
 | Do this for a folder with several projects | Workspace |
+| Review projects regularly, without being asked | Regular review |
 | Update this skill | Update |
+| Take over findings about this skill, in the folder where it is developed | Improve |
 | How does this work? | Help |
 
 ## For every mode
@@ -34,9 +36,21 @@ files and run commands.
 | `check_structure` | checks a project or workspace, changes nothing |
 | `audit_log` | checks a project and remembers the findings |
 | `install_hook` | Git refuses commits while there are errors |
+| `review` | says whether a project is due for a review by reading |
+| `install_review` | lets Claude Code ask that at the start of every session |
 | `inventory` | lists files with duplicates and what refers to them, changes nothing |
 | `migrate` | moves files by a table, with backup; a dry run by default |
 | `install_commands` | makes the commands in `commands/` available to the agent |
+
+## Findings about this skill
+A false alarm, a rule that did not fit, a missing step: whenever the skill itself was wrong or in the
+way, in any session, add it to `~/.project-architect/findings.md` and tell the user in one sentence:
+
+    ## <YYYY-MM-DD> – <what is wrong>
+    Version <x.y.z>. <What happened, how to reproduce it, how often. A proposal, if there is one.>
+
+No names, paths or data from projects. It is only noted: no change to the installed copy, no commit,
+no issue. The user decides if and when it is taken over (mode "Improve").
 
 ## New project
 1. Ask only what the request leaves open: the purpose, the language if not English, what no
@@ -47,12 +61,18 @@ files and run commands.
    [forms.md](references/forms.md) shows proven layouts.
 3. Run `check_structure`, once more after a repository has been created: it warns if the commit
    hook is missing. Offer `install_hook` then.
+4. `review.py <project> --done` starts the time until the first regular review; add
+   `docs/audit-log.md` to "Where things belong".
 
 ## Audit
 Follow [audit.md](references/audit.md). Report findings; change nothing.
 
 ## Maintenance
 Follow [audit.md](references/audit.md), "Maintenance": check, ask, fix, remember.
+
+## Regular review
+Follow [review.md](references/review.md). To switch it on, explain in two sentences what it does and
+that it uses one small agent per review; after the user's yes run `install_review`.
 
 ## Restructure
 Follow [restructure.md](references/restructure.md). Nothing is changed before there is a backup
@@ -70,9 +90,13 @@ and the user has approved the plan.
    may stay as it is. Newer projects show how the user works today, old ones how it used to be.
 
 ## Update
-In the installed skill: `git -C <skill> pull --ff-only`, then `install_commands`. Tell the user what
+In the installed skill: `git -C <skill> pull --ff-only`, then `install_commands`, and `install_review`
+if there is an agent `project-reviewer` in the user's folder. Tell the user what
 is new according to `CHANGELOG.md`. If Git refuses because files were changed there, show the
 changes and ask; never discard them.
+
+## Improve
+Follow [improve.md](references/improve.md). Not in an installed copy.
 
 ## Help
 Change nothing and read no more than this needs. In the user's language, in a few lines:

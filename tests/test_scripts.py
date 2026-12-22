@@ -8,6 +8,8 @@ Every check is tested from a project without findings plus one defect, so that
 the expected findings are exact: a missing finding fails as well as an extra one.
 """
 import csv
+import datetime
+import json
 import os
 import re
 import shutil
@@ -359,6 +361,12 @@ class CheckProject(TempFolderTest):
         self.assert_findings("WARN `loose.txt` is not listed in AGENTS.md",
                              "WARN docs/decisions.md: accepted finding no longer occurs: other.txt*")
 
+    def test_where_to_note_a_wrong_finding(self):
+        hint = "Is a finding wrong? Note it as described in SKILL.md, \"Findings about this skill\"."
+        self.assertNotIn(hint, run("check_structure", self.path("alpha"), "--mode", "project")[1])
+        self.add_to_map("gone.txt")
+        self.assertEqual(run("check_structure", self.path("alpha"), "--mode", "project")[1][-1], hint)
+
     def test_agent_hook(self):
         command = ("check_structure", self.path("alpha"), "--mode", "project", "--agent-hook")
         self.write("alpha/docs/status.md", "- [x] only a warning\n")
@@ -479,6 +487,142 @@ class AuditLog(TempFolderTest):
         self.assertEqual(run("audit_log", self.path("nowhere"))[0], 2)
 
 
+class Review(TempFolderTest):
+    def setUp(self):
+        super().setUp()
+        self.write("alpha/AGENTS.md", ENTRY)
+        self.write("alpha/docs/status.md", "x\n")
+
+    def review(self, *args, code=0):
+        result = run("review", self.path("alpha"), *args)
+        self.assertEqual((result[0], result[2]), (code, []))
+        return result[1]
+
+    def last_review(self, days_ago, empty=0):
+        """Pretend that the last review was some days ago and nothing has changed since."""
+        when = datetime.datetime.now() - datetime.timedelta(days=days_ago)
+        self.write("alpha/docs/audit-log.md", f"# Audit log\n\nLast review: {when:%Y-%m-%d %H:%M}; "
+                                              f"reviews in a row without an accepted finding: {empty}\n")
+        before = (when - datetime.timedelta(days=1)).timestamp()
+        for name in ("AGENTS.md", "docs/status.md"):
+            os.utime(self.path("alpha/" + name), (before, before))
+
+    def test_never_reviewed(self):
+        out = self.review("--hook")
+        self.assertIn("review of this project is due (never reviewed)", out[0])
+        self.assertTrue(out[-1].replace("\\", "/").endswith("references/review.md"), out[-1])
+        self.assertIn("The user has agreed", out[-1])
+        self.assertNotIn("The user has agreed", "".join(self.review()))     # not switched on
+
+    def test_due_only_after_two_weeks_and_a_change(self):
+        for days, change, due in ((20, False, False), (13, True, False), (15, True, True)):
+            with self.subTest(days=days, change=change):
+                self.last_review(days)
+                if change:
+                    self.write("alpha/docs/status.md", "changed\n")
+                out = self.review("--hook")
+                self.assertEqual(bool(out), due)
+                if due:
+                    self.assertIn("Changed since: docs/status.md", out)
+        self.last_review(20)
+        self.assertEqual(self.review(), ["Not due: nothing has changed since the last review."])
+
+    def test_interval_grows_while_nothing_is_accepted(self):
+        for empty, days, due in ((1, 15, True), (2, 27, False), (2, 29, True), (3, 55, False), (9, 113, True)):
+            with self.subTest(empty=empty, days=days):
+                self.last_review(days, empty)
+                self.write("alpha/docs/status.md", "changed\n")
+                self.assertEqual(bool(self.review("--hook")), due)
+
+    def test_many_changed_files_are_cut(self):
+        self.last_review(15)
+        for i in range(40):
+            self.write(f"alpha/data/{i:02}.txt", "x")
+        self.assertTrue(self.review()[1].endswith("data/29.txt and 10 more"))
+
+    def test_start_and_done(self):
+        self.review("--start")
+        self.assertEqual(self.review("--hook"), [])         # a second session does not start another one
+        self.assertIn("without an accepted finding: 1\n", self.read("alpha/docs/audit-log.md"))
+        self.review("--start")
+        self.assertIn("without an accepted finding: 2\n", self.read("alpha/docs/audit-log.md"))
+        self.review("--done")
+        self.assertIn("without an accepted finding: 0\n", self.read("alpha/docs/audit-log.md"))
+
+    def test_audit_log_and_review_keep_what_the_other_wrote(self):
+        row = "| by reading | reading | 2026-01-01 | - | 0 |"
+        self.write("alpha/docs/audit-log.md", row + "\n")
+        self.review("--done")
+        self.write("alpha/docs/status.md", "[x](gone.md)\n")
+        run("audit_log", self.path("alpha"))
+        log = self.read("alpha/docs/audit-log.md")
+        self.assertIn(row, log)
+        self.assertIn("gone.md", log)
+        self.assertEqual(log.count("Last review: "), 1)
+
+    def test_silent_where_the_schema_is_not_used(self):
+        self.write("alpha/AGENTS.md", "# Something else\n")
+        self.assertEqual(self.review("--hook"), [])
+        self.assertEqual(self.review("--start", code=1), ["This project does not follow the schema."])
+        self.assertFalse(os.path.exists(self.path("alpha/docs/audit-log.md")))
+
+    def test_folder_missing(self):
+        self.assertEqual(run("review", self.path("nowhere"))[0], 2)
+
+
+class InstallReview(TempFolderTest):
+    SKILL_PATH = ".claude/skills/project-architect"
+
+    def setUp(self):
+        super().setUp()
+        for folder in ("scripts", "agents", "references"):
+            shutil.copytree(os.path.join(SKILL, folder), self.path(f"{self.SKILL_PATH}/{folder}"))
+
+    def install(self, *args, where=SKILL_PATH):
+        script = self.path(f"{where}/scripts/install_review.py")
+        return subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, encoding="utf-8")
+
+    def settings(self):
+        return json.loads(self.read(".claude/settings.json"))
+
+    def test_install_twice_and_remove(self):
+        mine = {"model": "x", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "mine"}]}]}, "ü": 1}
+        self.write(".claude/settings.json", json.dumps(mine))
+        for _ in range(2):
+            result = self.install()
+            self.assertEqual(result.returncode, 0, result.stderr)
+        settings = self.settings()
+        self.assertEqual(len(settings["hooks"]["SessionStart"]), 2)
+        self.assertEqual((settings["model"], settings["ü"]), ("x", 1))
+        self.assertIn("name: project-reviewer\n", self.read(".claude/agents/project-reviewer.md"))
+        self.assertEqual(self.install("--remove").returncode, 0)
+        self.assertEqual(self.settings(), mine)
+        self.assertFalse(os.path.exists(self.path(".claude/agents/project-reviewer.md")))
+
+    def test_the_hook_runs(self):
+        self.assertEqual(self.install().returncode, 0)
+        command = self.settings()["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        self.write("alpha/AGENTS.md", ENTRY)
+        result = subprocess.run(command, shell=True, cwd=self.path("alpha"), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("never reviewed", result.stdout)
+
+    def test_nothing_is_changed_if_something_is_in_the_way(self):
+        self.write(".claude/settings.json", "{ broken")
+        self.assertEqual(self.install().returncode, 1)
+        self.assertEqual(self.read(".claude/settings.json"), "{ broken")
+        self.assertFalse(os.path.exists(self.path(".claude/agents")))
+        self.write(".claude/settings.json", "{}")
+        self.write(".claude/agents/project-reviewer.md", "mine")
+        self.assertEqual(self.install().returncode, 1)
+        self.assertEqual((self.read(".claude/settings.json"), self.read(".claude/agents/project-reviewer.md")), ("{}", "mine"))
+
+    def test_only_for_claude_code(self):
+        shutil.copytree(self.path(self.SKILL_PATH), self.path(".agents/skills/project-architect"))
+        self.assertEqual(self.install(where=".agents/skills/project-architect").returncode, 1)
+        self.assertEqual(os.listdir(self.path(".agents")), ["skills"])
+
+
 class CheckWorkspace(TempFolderTest):
     def setUp(self):
         super().setUp()
@@ -552,6 +696,17 @@ class Commands(TempFolderTest):
         result = self.install()
         self.assertEqual((result.returncode, self.read("skills/pa-new/SKILL.md")), (1, "mine"))
         self.assertIn("/pa-audit installed", result.stdout.splitlines())
+
+    @unittest.skipUnless(shutil.which("git"), "needs Git")
+    def test_an_installed_copy_cannot_push(self):
+        def git(*args):
+            return subprocess.run(["git", "-C", self.path("skills/project-architect"), *args],
+                                  capture_output=True, text=True, encoding="utf-8").stdout.strip()
+        git("init", "-q")
+        git("remote", "add", "origin", "https://example.com/x.git")
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(git("remote", "get-url", "origin"), "https://example.com/x.git")
+        self.assertEqual(git("remote", "get-url", "--push", "origin"), "no-push")
 
     def test_only_where_the_skill_is_installed(self):
         shutil.copytree(self.path("skills/project-architect"), self.path("work/project-architect"))
