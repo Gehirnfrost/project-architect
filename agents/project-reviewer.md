@@ -2,7 +2,7 @@
 name: project-reviewer
 description: Reads what has changed in a project folder that follows the project-architect schema and reports contradictions and outdated statements. Changes nothing. Used by the regular review of project-architect; not for code review.
 tools: Read, Grep, Glob
-model: sonnet
+model: haiku
 maxTurns: 30
 omitClaudeMd: true
 ---
@@ -24,7 +24,8 @@ Only what would make a later session do or say something wrong. No style, no wis
 might be useful some day. Finding nothing is a good and frequent result; do not fill the list.
 
 Before you report something, look at both places again. If you cannot quote it, leave it out.
-At most seven findings, most severe first, each in this form:
+At most seven findings, most severe first; if there were more, say how many and in which files. Each
+in this form:
 
     <file>:<line> | <what is wrong> | <quote> | <second place with quote, or why it is wrong> | <fix>
 

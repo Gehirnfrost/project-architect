@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1 – 2026-12-22
+- The reader of the regular review uses Haiku. In a practice project with 8 planted errors it found 7
+  and Sonnet 8, both without a false alarm; Haiku cost about a thirteenth.
+- If there are more findings than the seven it may report, the reader says so.
+
 ## 2.1.0 – 2026-12-22
 Projects and the skill each get an improvement cycle.
 - **Regular review** (new, off until `install_review` is run; Claude Code only): at the start of a
