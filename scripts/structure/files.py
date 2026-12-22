@@ -69,6 +69,34 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def is_file(root, name):
+    """True if root has a file with exactly this name. Where the file system does not
+    distinguish case, os.path.isfile would also find agents.md for AGENTS.md."""
+    return os.path.isdir(root) and name in os.listdir(root) and os.path.isfile(os.path.join(root, name))
+
+
+def git(root, *args):
+    """Output of a Git command in root, or None if it fails or Git is missing."""
+    try:
+        result = subprocess.run(["git", "-C", root, *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return result.stdout.decode("utf-8", errors="replace").strip() if result.returncode == 0 else None
+
+
+def git_would_ignore(root, path):
+    """True if Git ignores this path, which need not exist (yet)."""
+    return any(git(root, "check-ignore", "-q", "--", p) is not None for p in (path, path + "/"))
+
+
+def git_hook(root):
+    """Path of the pre-commit hook if root is the top folder of a repository, else None."""
+    top = git(root, "rev-parse", "--show-toplevel")
+    if not top or not os.path.samefile(top, root):
+        return None
+    return os.path.join(root, git(root, "rev-parse", "--git-path", "hooks/pre-commit"))
+
+
 def git_ignored(root):
     """Return a function that tells whether Git ignores a relative path in root.
 

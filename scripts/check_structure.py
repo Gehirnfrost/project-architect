@@ -16,11 +16,13 @@ Project checks (E = error, W = warning):
   E every @ line (file to read at session start) in AGENTS.md resolves
   W AGENTS.md is short without its table; the files read at session start are small
   W its sections "Where things belong" (without the table) and "Before you
-    finish" are those of the skill's template
+    finish" begin with the text of the skill's template; additions may follow
   Where things belong
-  E every listed path exists (<placeholder> and * match one path segment)
-  E every file is listed: the file itself or a parent folder; docs/ as a whole
-    or a bare * is too broad. Not needed: AGENTS.md and its pointers, README.md,
+  E every listed path exists (<placeholder> and * match one path segment), or
+    Git ignores it, like generated files that have not been built yet
+  E docs/ as a whole or a bare * is too broad
+  W every file is listed: the file itself or a parent folder.
+    Not needed: AGENTS.md and its pointers, README.md,
     LICENSE, CHANGELOG.md, top-level files starting with ".", files Git ignores
   W no line of the table has an empty column
   Status
@@ -35,9 +37,13 @@ Project checks (E = error, W = warning):
   What does not belong
   E no file contains a secret (private key, known kind of token); W if Git ignores it
   W no file is named like a secret; no leftovers (scratch folders, *.bak, copies)
+  Git
+  W in a repository, the hook of install_hook (or another one that calls
+    check_structure) runs before every commit
 
-Paths are listed as code spans in a table. Old projects may have a map instead: a
-table, or a folder tree in a code block.
+Paths are listed as code spans in a table: below "Where things belong" in the last
+column that has any. Old projects may have a map instead: a table with the path
+first, or a folder tree in a code block.
 
 Old projects are checked as far as possible: without AGENTS.md the content of
 CLAUDE.md or GEMINI.md is checked, without docs/status.md a PLAN.md, STATUS.md
@@ -50,9 +56,7 @@ in a cell of its own and no empty cell. Such findings are only counted.
 Workspace checks (a folder with at least one subfolder that has an entry file):
   - entry file and map as above, but only top-level files and folders must be
     listed, and there is no status file
-  - links and checkboxes in the workspace's own Markdown files: top level and
-    folders starting with "_", except subtrees with their own entry file
-    (for example an installed skill in _skills/)
+  - links and checkboxes in the workspace's own Markdown files at the top level
   - project checks for every top-level folder not starting with "_" or ".",
     except projects whose row in the workspace map contains the words
     "not yet restructured" (transition: reported as a warning, not checked)

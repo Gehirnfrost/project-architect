@@ -95,6 +95,12 @@ class CheckProject(TempFolderTest):
     def test_project_without_findings(self):
         self.assert_findings()
 
+    def test_subfolder_with_another_agents_file(self):
+        self.write("alpha/references/agents.md", "# About agents\n")
+        self.add_to_map("references/")
+        code, out, _ = run("check_structure", self.path("alpha"))       # must not be taken for a workspace
+        self.assertEqual((code, out), (0, ["Result: 0 error(s), 0 warning(s) in 1 project(s)."]))
+
     def test_folder_missing(self):
         self.assertEqual(run("check_structure", self.path("nowhere"))[0], 2)
 
@@ -163,12 +169,26 @@ class CheckProject(TempFolderTest):
     def test_file_not_in_map(self):
         self.write("alpha/loose.txt", "x")
         self.write("alpha/data/a.csv", "x")
-        self.assert_findings("ERROR `loose.txt` is not listed in AGENTS.md", "ERROR `data/a.csv` is not listed in AGENTS.md")
+        self.assert_findings("WARN `loose.txt` is not listed in AGENTS.md", "WARN `data/a.csv` is not listed in AGENTS.md")
 
     def test_table_below_another_heading_is_no_map(self):
         self.write("alpha/loose.txt", "x")
         self.write("alpha/AGENTS.md", ENTRY + "\n## Other\n| `loose.txt` | no map |\n")
-        self.assert_findings("ERROR `loose.txt` is not listed in AGENTS.md")
+        self.assert_findings("WARN `loose.txt` is not listed in AGENTS.md")
+
+    def test_code_span_in_the_topic_column(self):
+        self.write("alpha/scripts/accept.sh", "x")
+        row = "| messages of `some_check` | `{}` |\n"
+        self.write("alpha/AGENTS.md", ENTRY + row.format("scripts/accept.sh"))
+        self.assert_findings()
+        self.write("alpha/AGENTS.md", ENTRY + row.format("scripts/gone.sh"))
+        self.assert_findings("ERROR AGENTS.md: `scripts/gone.sh` does not exist",
+                             "WARN `scripts/accept.sh` is not listed in AGENTS.md")
+
+    def test_code_span_in_the_description_of_a_map(self):
+        table = "## Map\n| Path | Contents |\n|---|---|\n| `docs/status.md` | state, see `some_check` |\n"
+        self.write("alpha/AGENTS.md", ENTRY.replace(BELONG, "").split("| Topic")[0] + table)
+        self.assert_findings("WARN AGENTS.md: section \"Where things belong\" is missing or differs from the skill's template")
 
     def test_map_by_folder_pattern_and_backslash(self):
         self.write("alpha/docs/topic.md", "# Topic\n")
@@ -218,9 +238,9 @@ class CheckProject(TempFolderTest):
         self.write("alpha/docs/junk/notes_old.bak", "x")
         self.write("alpha/docs/junk/db_creds.php", "x")
         self.assert_findings("ERROR AGENTS.md: `docs/` is too broad; list what is in it",
-                             "ERROR `docs/status.md` is not listed in AGENTS.md",
-                             "ERROR `docs/junk/notes_old.bak` is not listed in AGENTS.md",
-                             "ERROR `docs/junk/db_creds.php` is not listed in AGENTS.md",
+                             "WARN `docs/status.md` is not listed in AGENTS.md",
+                             "WARN `docs/junk/notes_old.bak` is not listed in AGENTS.md",
+                             "WARN `docs/junk/db_creds.php` is not listed in AGENTS.md",
                              "WARN AGENTS.md: the line of `docs/` has an empty column",
                              "WARN docs/junk/db_creds.php looks like a secret",
                              "WARN docs/junk/notes_old.bak looks like a leftover")
@@ -230,7 +250,7 @@ class CheckProject(TempFolderTest):
         self.add_to_map("*", "<anything>")
         self.assert_findings("ERROR AGENTS.md: `*` is too broad; list what is in it",
                              "ERROR AGENTS.md: `<anything>` is too broad; list what is in it",
-                             "ERROR `loose.txt` is not listed in AGENTS.md")
+                             "WARN `loose.txt` is not listed in AGENTS.md")
 
     def test_map_as_a_tree(self):
         tree = ("```\nalpha\\\n├── AGENTS.md ... «always» entry\n├── CLAUDE.md  pointer\n"
@@ -240,11 +260,15 @@ class CheckProject(TempFolderTest):
         self.write("alpha/src/deep/code.py", "x")
         self.write("alpha/docs/extra.md", "x")
         self.assert_findings("ERROR AGENTS.md: `docs/gone.md` does not exist",
-                             "ERROR `docs/extra.md` is not listed in AGENTS.md")
+                             "WARN `docs/extra.md` is not listed in AGENTS.md")
 
     def test_fixed_section_changed(self):
         self.write("alpha/AGENTS.md", ENTRY.replace("nothing old is left", "some is left"))
         self.assert_findings("WARN AGENTS.md: section \"Before you finish\" is missing or differs from the skill's template")
+
+    def test_fixed_section_with_an_addition(self):
+        self.write("alpha/AGENTS.md", ENTRY.replace(FINISH, FINISH.rstrip("\n") + "\n- The page is rebuilt.\n\n"))
+        self.assert_findings()
 
     def test_fixed_section_missing(self):
         self.write("alpha/AGENTS.md", ENTRY.replace(FINISH, ""))
@@ -254,7 +278,7 @@ class CheckProject(TempFolderTest):
         for name in ("README.md", "LICENSE", "CHANGELOG.md", ".editorconfig"):
             self.write(f"alpha/{name}", "x")
         self.write("alpha/sub/README.md", "x")
-        self.assert_findings("ERROR `sub/README.md` is not listed in AGENTS.md")
+        self.assert_findings("WARN `sub/README.md` is not listed in AGENTS.md")
 
     def test_fixed_section_wrapped_differently(self):
         self.write("alpha/AGENTS.md", ENTRY.replace("nothing old is", "nothing\n  old is"))
@@ -272,7 +296,7 @@ class CheckProject(TempFolderTest):
         self.assert_findings("ERROR AGENTS.md missing; CLAUDE.md is checked instead",
                              "ERROR status file docs/status.md missing; PLAN.md is checked instead",
                              "ERROR CLAUDE.md: `gone.md` does not exist",
-                             "ERROR `PLAN.md` is not listed in CLAUDE.md")
+                             "WARN `PLAN.md` is not listed in CLAUDE.md")
 
     PROCEDURE = "# p\n## Inputs\n- `docs/status.md` - x\nDo not load: `docs/gone.md`\n## Steps\n1. x\n## Outputs\n- x\n## Check\nx\n"
 
@@ -328,19 +352,19 @@ class CheckProject(TempFolderTest):
             with self.subTest(by=by, reason=reason):
                 self.write("alpha/AGENTS.md", ENTRY)
                 self.accept("`finding: loose.txt*`", by, reason)
-                self.assert_findings("ERROR `loose.txt` is not listed in AGENTS.md", note)
+                self.assert_findings("WARN `loose.txt` is not listed in AGENTS.md", note)
 
     def test_accepted_but_gone(self):
         self.accept("`finding: other.txt*`", "user")
-        self.assert_findings("ERROR `loose.txt` is not listed in AGENTS.md",
+        self.assert_findings("WARN `loose.txt` is not listed in AGENTS.md",
                              "WARN docs/decisions.md: accepted finding no longer occurs: other.txt*")
 
     def test_agent_hook(self):
         command = ("check_structure", self.path("alpha"), "--mode", "project", "--agent-hook")
         self.write("alpha/docs/status.md", "- [x] only a warning\n")
         self.assertEqual(run(*command), (0, [], []))
-        self.write("alpha/loose.txt", "x")
-        self.assertEqual(run(*command), (2, [], ["== alpha", "ERROR  `loose.txt` is not listed in AGENTS.md"]))
+        self.add_to_map("gone.txt")
+        self.assertEqual(run(*command), (2, [], ["== alpha", "ERROR  AGENTS.md: `gone.txt` does not exist"]))
 
     @unittest.skipUnless(os.path.exists(os.path.join(SKILL, "AGENTS.md")), "only where the skill is developed")
     def test_the_skill_itself(self):
@@ -357,6 +381,7 @@ class WithGit(CheckProject):
         self.git("init", "-q")
         self.git("config", "user.name", "test")
         self.git("config", "user.email", "test@example.com")
+        run("install_hook", self.path("alpha"))
 
     def git(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -371,18 +396,30 @@ class WithGit(CheckProject):
         self.add_to_map(".gitignore", "build/*.md")
         self.assert_findings("WARN secret.txt contains a secret (key or token)")
 
+    def test_ignored_files_that_do_not_exist_yet(self):
+        self.write("alpha/.gitignore", "dist/\n")
+        self.add_to_map("dist/", "dist/app.html", "dist/*.js", "gone/")
+        self.assert_findings("ERROR AGENTS.md: `gone/` does not exist")
+
+    def test_hook_missing(self):
+        hook = self.path("alpha/.git/hooks/pre-commit")
+        os.remove(hook)
+        self.assert_findings("WARN Git does not run this check before a commit (install_hook)")
+        self.write("alpha/.git/hooks/pre-commit", "#!/bin/sh\npython check_structure.py . && npm test\n")
+        self.assert_findings()
+
     def commit(self):
         self.git("add", "-A")
         return self.git("commit", "-m", "x")
 
     def test_commit_is_refused_until_the_errors_are_fixed(self):
         self.assertEqual(run("install_hook", self.path("alpha"))[0], 0)
-        self.write("alpha/loose.txt", "x")
+        self.add_to_map("later.txt")
         result = self.commit()
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("`loose.txt` is not listed in AGENTS.md", result.stderr)
+        self.assertIn("`later.txt` does not exist", result.stderr)
         self.assertIn("commit refused", result.stderr)
-        self.add_to_map("loose.txt")
+        self.write("alpha/later.txt", "x")
         self.write("alpha/docs/status.md", "- [x] a warning does not stop the commit\n")
         result = self.commit()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -391,7 +428,7 @@ class WithGit(CheckProject):
         run("install_hook", self.path("alpha"))
         hook = self.read("alpha/.git/hooks/pre-commit")
         self.write("alpha/.git/hooks/pre-commit", re.sub(r'check="[^"]*"', 'check="../nowhere.py"', hook))
-        self.write("alpha/loose.txt", "x")
+        self.add_to_map("gone.txt")
         result = self.commit()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("structure not checked", result.stderr)
@@ -478,16 +515,19 @@ class CheckWorkspace(TempFolderTest):
 
     def test_project_not_listed(self):
         self.write("beta/readme.txt", "x")
-        self.assert_findings(self.skipped, "(workspace): ERROR `beta` is not listed in AGENTS.md",
+        self.assert_findings(self.skipped, "(workspace): WARN `beta` is not listed in AGENTS.md",
                              "beta: WARN no AGENTS.md: project not yet structured")
 
-    def test_findings_in_rules_and_in_a_project(self):
-        self.write("_rules/a.md", "[broken](gone.md)\n- [ ] todo\n")
+    def test_findings_in_the_workspace_and_in_a_project(self):
+        self.write("README.md", "[broken](gone.md)\n- [ ] todo\n")
+        self.write("_inbox/idea.md", "[broken](gone.md)\n- [ ] skipped\n")
+        self.write("_skills/tool/AGENTS.md", "x")
+        self.write("AGENTS.md", self.read("AGENTS.md") + "| `_inbox/` | notes |\n")
         self.write("alpha/loose.txt", "x")
         self.assert_findings(self.skipped,
-                             "(workspace): ERROR _rules/a.md:1: link target `gone.md` not found",
-                             "(workspace): WARN _rules/a.md:2: open checkbox outside the status file",
-                             "alpha: ERROR `loose.txt` is not listed in AGENTS.md")
+                             "(workspace): ERROR README.md:1: link target `gone.md` not found",
+                             "(workspace): WARN README.md:2: open checkbox outside the status file",
+                             "alpha: WARN `loose.txt` is not listed in AGENTS.md")
 
 
 class Commands(TempFolderTest):

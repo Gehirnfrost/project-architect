@@ -18,9 +18,6 @@ files and run commands.
 | Update this skill | Update |
 | How does this work? | Help |
 
-Before changing or improving this skill itself, read [FINDINGS.md](FINDINGS.md): open problems from
-use, with proposals. Tell the user about them first.
-
 ## For every mode
 - Read [schema.md](schema.md) first.
 - The user's own rules (approvals, backups, language) take precedence.
@@ -48,7 +45,8 @@ use, with proposals. Tell the user about them first.
    [its template](templates/status.md) and the pointer file of the user's agent
    ([agents.md](references/agents.md)). More only if there is something to put there;
    [forms.md](references/forms.md) shows proven layouts.
-3. Run `check_structure`. If the project is under version control, offer `install_hook`.
+3. Run `check_structure`, once more after a repository has been created: it warns if the commit
+   hook is missing. Offer `install_hook` then.
 
 ## Audit
 Follow [audit.md](references/audit.md). Report findings; change nothing.

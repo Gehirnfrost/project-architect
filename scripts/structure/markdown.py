@@ -8,6 +8,7 @@ DONE_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]")
 CODE_SPAN_RE = re.compile(r"`([^`]*)`")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 LIST_HEADING_RE = re.compile(r"\b(?:map|belongs?|karte|wohin)\b", re.I)
+HOMES_HEADING_RE = re.compile(r"^where things belong$", re.I)
 TREE_RE = re.compile(r"^(?P<lead>[│|\s]*)[├└]─+\s*(?P<name>.+)$")
 TREE_NAME_END_RE = re.compile(r"\s+\.{2,}|\s{2,}|\s+[«#(←]|\s+—")
 MIN_TREE_LINES = 3
@@ -78,27 +79,25 @@ def table_rows(text):
 def listed_rows(text):
     """Rows of the table(s) in an entry file that list paths: (paths, other cells).
 
-    paths are the code spans in the first cell that has any: the second column of
-    "Where things belong", the first one of a map. If the file has a heading for
-    such a table, only tables below such a heading count.
+    paths are the code spans of one cell: below "Where things belong" the last cell
+    that has any (topic first, then home), in a map the first one (path first, then
+    description). If the file has a heading for such a table, only tables below such
+    a heading count.
     """
-    lines, in_list = text.splitlines(), False
+    lines = text.splitlines()
     headings = [HEADING_RE.match(line) for line in lines]
-    if any(h and LIST_HEADING_RE.search(h.group(1)) for h in headings):
-        kept = []
-        for line, heading in zip(lines, headings):
-            if heading:
-                in_list = bool(LIST_HEADING_RE.search(heading.group(1)))
-            elif in_list:
-                kept.append(line)
-        text = "\n".join(kept)
-    rows = []
-    for cells in table_rows(text):
-        for i, cell in enumerate(cells):
-            paths = CODE_SPAN_RE.findall(cell)
-            if paths:
-                rows.append((paths, cells[:i] + cells[i + 1:]))
-                break
+    in_list = not any(h and LIST_HEADING_RE.search(h.group(1)) for h in headings)
+    any_heading, homes, rows = in_list, False, []
+    for line, heading in zip(lines, headings):
+        if heading:
+            in_list = any_heading or bool(LIST_HEADING_RE.search(heading.group(1)))
+            homes = bool(HOMES_HEADING_RE.match(heading.group(1)))
+        elif in_list:
+            for cells in table_rows(line):
+                with_paths = [i for i, cell in enumerate(cells) if CODE_SPAN_RE.search(cell)]
+                if with_paths:
+                    i = with_paths[-1 if homes else 0]
+                    rows.append((CODE_SPAN_RE.findall(cells[i]), cells[:i] + cells[i + 1:]))
     return rows
 
 

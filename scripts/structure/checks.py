@@ -81,7 +81,7 @@ def is_pointer(text):
 
 
 def has_entry(root):
-    return any(os.path.isfile(os.path.join(root, name)) for name in (ENTRY,) + POINTER_FILES)
+    return any(fs.is_file(root, name) for name in (ENTRY,) + POINTER_FILES)
 
 
 # --- entry file, files read at session start -------------------------------------------
@@ -90,18 +90,18 @@ def check_pointers(root, label, report, entry):
     """Agent-specific entry files must only point to AGENTS.md."""
     for name in POINTER_FILES:
         path = os.path.join(root, name)
-        if name != entry and os.path.isfile(path) and not is_pointer(text_of(path)):
+        if name != entry and fs.is_file(root, name) and not is_pointer(text_of(path)):
             report.error(label, f"{name} must only point to {ENTRY} (\"@{ENTRY}\"); "
                                 f"its content belongs in {ENTRY}")
 
 
 def find_entry(root, label, report):
     """Name of the entry file. An old project may have its content in a pointer file."""
-    if os.path.isfile(os.path.join(root, ENTRY)):
+    if fs.is_file(root, ENTRY):
         return ENTRY
     for name in POINTER_FILES:
         path = os.path.join(root, name)
-        if os.path.isfile(path) and not is_pointer(text_of(path)):
+        if fs.is_file(root, name) and not is_pointer(text_of(path)):
             report.error(label, f"{ENTRY} missing; {name} is checked instead")
             return name
     report.error(label, f"{ENTRY} missing")
@@ -146,11 +146,20 @@ def fixed_text(text, title):
 
 
 def check_fixed_sections(label, text, report):
-    """Some text is the same in every project; the skill's template owns it."""
+    """Some text is the same in every project; the skill's template owns it. A project
+    may add something below it."""
     template = text_of(ENTRY_TEMPLATE)
     for title in FIXED_SECTIONS:
-        if fixed_text(text, title) != fixed_text(template, title):
+        if not fixed_text(text, title).startswith(fixed_text(template, title)):
             report.warn(label, f"{ENTRY}: section \"{title}\" is missing or differs from the skill's template")
+
+
+def check_hook(root, label, report):
+    """In a repository, Git should run the check; which script does it does not matter."""
+    hook = fs.git_hook(root)
+    if hook and "check_structure" not in (text_of(hook) if os.path.isfile(hook) else ""):
+        report.warn(label, "Git does not run this check before a commit (install_hook)")
+
 
 def find_status(root, label, options, report):
     """Status and backlog file. An old project may use other names."""
@@ -205,25 +214,25 @@ def check_listed(root, label, entry, text, files, dirs, report, workspace=False,
         elif PLACEHOLDER_RE.search(path):
             rx = entry_regex(path)
             hits = [p for p in all_paths if rx.fullmatch(p)]
-            if not hits:
+            if not hits and not fs.git_would_ignore(root, path):
                 report.error(label, f"{entry}: `{raw}` matches nothing")
             covered.update(key(p) for p in hits)
         else:
             full = os.path.normpath(os.path.join(root, path))
             if os.path.exists(full):
                 covered.add(key(fs.norm(os.path.relpath(full, root))))
-            else:
+            elif not fs.git_would_ignore(root, path):       # generated files may be missing
                 report.error(label, f"{entry}: `{raw}` does not exist")
 
     if workspace:
         for name in sorted({p.split("/")[0] for p in all_paths if not is_standard(p)}):
             if not any(c == key(name) or c.startswith(key(name) + "/") for c in covered):
-                report.error(label, f"`{name}` is not listed in {entry}")
+                report.warn(label, f"`{name}` is not listed in {entry}")
     else:
         for path in (f for f in files if not ignored(f) and not is_standard(f)):
             parts = path.split("/")
             if not any(key("/".join(parts[:i])) in covered for i in range(1, len(parts) + 1)):
-                report.error(label, f"`{path}` is not listed in {entry}")
+                report.warn(label, f"`{path}` is not listed in {entry}")
 
 
 # --- content of Markdown files ---------------------------------------------------------
@@ -361,6 +370,7 @@ def check_project(root, label, options, report):
         check_listed(root, label, entry, text, files, dirs, report, ignored=ignored)
         if entry == ENTRY:
             check_fixed_sections(label, text, report)
+            check_hook(root, label, report)
             if status and key(status) not in imported:
                 report.warn(label, f"status file {status} is not listed for session start in {ENTRY}")
         if backlog and key(backlog) in imported:
@@ -389,14 +399,6 @@ def is_workspace(root):
     return any(name not in SKIP_DIRS and has_entry(os.path.join(root, name)) for name in os.listdir(root))
 
 
-def own_markdown(files):
-    """The workspace's own Markdown files: top level and "_" folders, without
-    subtrees that have their own entry file (such as an installed skill)."""
-    with_entry = {f.rsplit("/", 1)[0] + "/" for f in files
-                  if "/" in f and f.rsplit("/", 1)[1] in (ENTRY,) + POINTER_FILES}
-    return [f for f in files if ("/" not in f or f.startswith("_")) and not f.startswith(tuple(with_entry))]
-
-
 def check_workspace(root, options, report):
     """Check the workspace and its projects; return the number of projects checked."""
     label, checked = "(workspace)", 0
@@ -408,7 +410,7 @@ def check_workspace(root, options, report):
         check_imports(root, label, entry, text, report)
         check_length(label, entry, text, options, report)
         check_listed(root, label, entry, text, files, dirs, report, workspace=True)
-    check_markdown(root, label, own_markdown(files), set(), report)
+    check_markdown(root, label, [f for f in files if "/" not in f], set(), report)
 
     legacy = legacy_projects(text)
     for name in (d for d in dirs if "/" not in d and not d.startswith(("_", "."))):

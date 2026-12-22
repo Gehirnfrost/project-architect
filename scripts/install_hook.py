@@ -16,7 +16,6 @@ Exit code: 0 ok, 1 refused, 2 usage error.
 """
 import argparse
 import os
-import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -48,11 +47,6 @@ exit 0
 """
 
 
-def git(root, *args):
-    result = subprocess.run(["git", "-C", root, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    return result.stdout.decode("utf-8", errors="replace").strip() if result.returncode == 0 else None
-
-
 def check_paths(root):
     """Paths of check_structure for the hook: relative, so that the project works
     in the same workspace on another machine, and absolute, because Git's shell
@@ -73,11 +67,10 @@ def main():
     if not os.path.isdir(root):
         print(f"not a folder: {root}", file=sys.stderr)
         return 2
-    top = git(root, "rev-parse", "--show-toplevel")
-    if top is None or not os.path.samefile(top, root):
+    hook = files.git_hook(root)
+    if hook is None:
         print("not the top folder of a Git repository", file=sys.stderr)
         return 1
-    hook = os.path.join(root, git(root, "rev-parse", "--git-path", "hooks/pre-commit"))
     if os.path.exists(hook) and MARK not in (files.read_text(hook) or ""):
         print(f"there is already another hook, nothing changed: {hook}", file=sys.stderr)
         return 1
