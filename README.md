@@ -66,6 +66,8 @@ Projects also work where the skill is not installed; they are plain folders and 
 
 ## Development
 
+Open problems from use are in [FINDINGS.md](FINDINGS.md); read them before changing the skill.
+
 Tests: `python -I tests/test_scripts.py`. A change to a script begins with a test. A change to the
 schema needs an error that has really happened, and preferably removes something.
 

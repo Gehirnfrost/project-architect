@@ -18,6 +18,9 @@ files and run commands.
 | Update this skill | Update |
 | How does this work? | Help |
 
+Before changing or improving this skill itself, read [FINDINGS.md](FINDINGS.md): open problems from
+use, with proposals. Tell the user about them first.
+
 ## For every mode
 - Read [schema.md](schema.md) first.
 - The user's own rules (approvals, backups, language) take precedence.
